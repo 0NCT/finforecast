@@ -58,6 +58,15 @@ class FinanceRepository:
             )
             return cur.lastrowid
 
+    def update_transaction(self, tx_id: int, amount_minor: int, currency: str, occurred_on: str, comment: str):
+        with self._get_connection() as conn:
+            conn.execute(
+                """UPDATE transactions 
+                   SET amount_minor = ?, currency = ?, occurred_on = ?, comment = ? 
+                   WHERE id = ?""",
+                (amount_minor, currency, occurred_on, comment, tx_id)
+            )
+
     def get_transactions(self, user_id: int, start_date: str = None, end_date: str = None) -> list:
         query = "SELECT * FROM transactions WHERE user_id = ?"
         params = [user_id]
