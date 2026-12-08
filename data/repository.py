@@ -1,4 +1,5 @@
 import sqlite3
+import os
 from typing import Optional
 from datetime import datetime
 
@@ -15,8 +16,11 @@ class FinanceRepository:
         return conn
 
     def _init_db(self):
-        # Читаем схему и применяем её (для первого запуска)
-        with open("data/schema.sql", "r", encoding="utf-8") as f:
+        # Находим путь к schema.sql относительно текущего файла
+        current_dir = os.path.dirname(os.path.abspath(__file__))
+        schema_path = os.path.join(current_dir, "schema.sql")
+        
+        with open(schema_path, "r", encoding="utf-8") as f:
             schema = f.read()
         with self._get_connection() as conn:
             conn.executescript(schema)
