@@ -3,13 +3,10 @@ import os
 from data.repository import FinanceRepository
 
 @pytest.fixture
+
 def repo(tmp_path):
     db_file = tmp_path / "test.db"
     repo = FinanceRepository(str(db_file))
-  
-    with repo._get_connection() as conn:
-        conn.execute("INSERT INTO users (id, username) VALUES (1, 'testuser')")
-        conn.execute("INSERT INTO categories (id, user_id, name, operation_type) VALUES (1, 1, 'Food', 'expense')")
     return repo
 
 def test_add_transaction_success(repo):
