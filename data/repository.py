@@ -16,14 +16,27 @@ class FinanceRepository:
         return conn
 
     def _init_db(self):
-        # Находим путь к schema.sql относительно текущего файла
+        import os
         current_dir = os.path.dirname(os.path.abspath(__file__))
         schema_path = os.path.join(current_dir, "schema.sql")
-        
         with open(schema_path, "r", encoding="utf-8") as f:
             schema = f.read()
         with self._get_connection() as conn:
             conn.executescript(schema)
+            
+            # Добавляем тестового юзера и категории, если их нет
+            conn.execute("INSERT OR IGNORE INTO users (id, username) VALUES (1, 'testuser')")
+            conn.execute("INSERT OR IGNORE INTO categories (user_id, name, operation_type) VALUES (1, 'Продукты', 'expense')")
+            conn.execute("INSERT OR IGNORE INTO categories (user_id, name, operation_type) VALUES (1, 'Транспорт', 'expense')")
+            conn.execute("INSERT OR IGNORE INTO categories (user_id, name, operation_type) VALUES (1, 'Зарплата', 'income')")
+
+    def get_categories(self, user_id: int, operation_type: str) -> list:
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                "SELECT id, name FROM categories WHERE user_id = ? AND operation_type = ?",
+                (user_id, operation_type)
+            ).fetchall()
+            return [dict(row) for row in rows]
 
     def add_transaction(self, user_id: int, category_id: int, operation_type: str, 
                         amount_minor: int, currency: str, occurred_on: str, comment: str = None) -> int:
@@ -44,6 +57,15 @@ class FinanceRepository:
                 (user_id, category_id, operation_type, amount_minor, currency, occurred_on, comment)
             )
             return cur.lastrowid
+
+    def update_transaction(self, tx_id: int, amount_minor: int, currency: str, occurred_on: str, comment: str):
+        with self._get_connection() as conn:
+            conn.execute(
+                """UPDATE transactions 
+                   SET amount_minor = ?, currency = ?, occurred_on = ?, comment = ? 
+                   WHERE id = ?""",
+                (amount_minor, currency, occurred_on, comment, tx_id)
+            )
 
     def get_transactions(self, user_id: int, start_date: str = None, end_date: str = None) -> list:
         query = "SELECT * FROM transactions WHERE user_id = ?"
