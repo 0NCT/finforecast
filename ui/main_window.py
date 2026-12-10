@@ -3,6 +3,12 @@ from tkinter import messagebox, ttk
 from datetime import datetime
 import sys
 import os
+import matplotlib.pyplot as plt
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+import numpy as np
+
+plt.rcParams['font.sans-serif'] = ['Arial', 'DejaVu Sans', 'Liberation Sans']
+plt.rcParams['axes.unicode_minus'] = False
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from data.repository import FinanceRepository
@@ -12,22 +18,30 @@ class MainWindow(ctk.CTk):
         super().__init__()
 
         self.title("FinForecast - Учёт финансов")
-        self.geometry("950x650")
+        self.geometry("1050x700")
         ctk.set_appearance_mode("System")
         ctk.set_default_color_theme("blue")
 
         self.repo = FinanceRepository()
         self.user_id = 1
-        
-        self.editing_tx_id = None # ID операции, которую редактируем (если None - значит добавляем новую)
+        self.editing_tx_id = None
 
         self.setup_ui()
         self.update_categories()
         self.load_data()
 
     def setup_ui(self):
-        # --- Левая панель: Форма ---
-        self.frame_form = ctk.CTkFrame(self, width=300)
+        self.tabview = ctk.CTkTabview(self)
+        self.tabview.pack(fill="both", expand=True, padx=10, pady=10)
+        
+        self.tab_history = self.tabview.add("История операций")
+        self.tab_charts = self.tabview.add("Статистика и Графики")
+
+        self.setup_history_tab()
+        self.setup_charts_tab()
+
+    def setup_history_tab(self):
+        self.frame_form = ctk.CTkFrame(self.tab_history, width=300)
         self.frame_form.pack(side="left", fill="y", padx=10, pady=10)
 
         self.lbl_form_title = ctk.CTkLabel(self.frame_form, text="Новая операция", font=("Arial", 18, "bold"))
@@ -57,48 +71,103 @@ class MainWindow(ctk.CTk):
         self.entry_comment = ctk.CTkEntry(self.frame_form, placeholder_text="Необязательно")
         self.entry_comment.pack(pady=5, padx=10, fill="x")
 
-        # Кнопка Сохранить/Добавить
         self.btn_save = ctk.CTkButton(self.frame_form, text="Добавить", command=self.save_transaction)
         self.btn_save.pack(pady=20, padx=10, fill="x")
 
-        # Кнопка Отмены (скрыта по умолчанию)
         self.btn_cancel = ctk.CTkButton(self.frame_form, text="Отменить редактирование", fg_color="gray", command=self.reset_form)
-        
-        # --- Правая панель: Таблица ---
-        self.frame_table = ctk.CTkFrame(self)
-        self.frame_table.pack(side="right", fill="both", expand=True, padx=10, pady=10)
 
-        ctk.CTkLabel(self.frame_table, text="История операций", font=("Arial", 18, "bold")).pack(pady=10)
+        self.frame_table = ctk.CTkFrame(self.tab_history)
+        self.frame_table.pack(side="right", fill="both", expand=True, padx=10, pady=10)
 
         columns = ("id", "date", "type", "category", "amount", "currency", "comment")
         self.tree = ttk.Treeview(self.frame_table, columns=columns, show="headings")
-        self.tree.heading("id", text="ID")
-        self.tree.heading("date", text="Дата")
-        self.tree.heading("type", text="Тип")
-        self.tree.heading("category", text="Категория")
-        self.tree.heading("amount", text="Сумма")
-        self.tree.heading("currency", text="Валюта")
-        self.tree.heading("comment", text="Комментарий")
-        
-        self.tree.column("id", width=40)
-        self.tree.column("date", width=90)
-        self.tree.column("type", width=80)
-        self.tree.column("category", width=100)
-        self.tree.column("amount", width=80)
-        self.tree.column("currency", width=60)
-        self.tree.column("comment", width=150)
+        for col, text, w in zip(columns, ["ID", "Дата", "Тип", "Категория", "Сумма", "Валюта", "Комментарий"], [40, 90, 80, 100, 80, 60, 150]):
+            self.tree.heading(col, text=text)
+            self.tree.column(col, width=w)
         
         self.tree.pack(fill="both", expand=True, padx=10, pady=10)
 
-        # Кнопки управления таблицей
         self.frame_btns = ctk.CTkFrame(self.frame_table, fg_color="transparent")
         self.frame_btns.pack(pady=10)
 
         self.btn_edit = ctk.CTkButton(self.frame_btns, text="Редактировать", width=150, command=self.prepare_edit)
         self.btn_edit.pack(side="left", padx=10)
 
-        self.btn_delete = ctk.CTkButton(self.frame_btns, text="Удалить выбранное", width=150, fg_color="red", command=self.delete_transaction)
+        self.btn_delete = ctk.CTkButton(self.frame_btns, text="Удалить", width=150, fg_color="red", command=self.delete_transaction)
         self.btn_delete.pack(side="left", padx=10)
+
+    def setup_charts_tab(self):
+        self.fig, (self.ax1, self.ax2) = plt.subplots(1, 2, figsize=(10, 5))
+        self.fig.patch.set_facecolor('#2b2b2b')
+        
+        self.canvas = FigureCanvasTkAgg(self.fig, master=self.tab_charts)
+        self.canvas.get_tk_widget().pack(fill="both", expand=True, padx=10, pady=10)
+
+    def update_charts(self):
+        self.ax1.clear()
+        self.ax2.clear()
+        
+        transactions = self.repo.get_transactions(self.user_id)
+        if not transactions:
+            self.ax1.text(0.5, 0.5, 'Нет данных для графика', ha='center', va='center', color='white', fontsize=14)
+            self.ax1.set_title("Расходы по категориям", color='white')
+            self.ax1.axis('off')
+            
+            self.ax2.text(0.5, 0.5, 'Нет данных для прогноза', ha='center', va='center', color='white', fontsize=14)
+            self.ax2.set_title("Прогноз расходов", color='white')
+            self.ax2.axis('off')
+            
+            self.canvas.draw()
+            return
+
+        expenses_by_cat = {}
+        dates = []
+        amounts = []
+        
+        for tx in transactions:
+            if tx['operation_type'] == 'expense':
+                with self.repo._get_connection() as conn:
+                    cat = conn.execute("SELECT name FROM categories WHERE id = ?", (tx['category_id'],)).fetchone()
+                    cat_name = cat['name'] if cat else "Другое"
+                
+                expenses_by_cat[cat_name] = expenses_by_cat.get(cat_name, 0) + (tx['amount_minor'] / 100)
+                dates.append(tx['occurred_on'])
+                amounts.append(tx['amount_minor'] / 100)
+
+        if expenses_by_cat:
+            labels = list(expenses_by_cat.keys())
+            sizes = list(expenses_by_cat.values())
+            self.ax1.pie(sizes, labels=labels, autopct='%1.1f%%', textcolor='white')
+            self.ax1.set_title("Расходы по категориям", color='white')
+        else:
+            self.ax1.text(0.5, 0.5, 'Нет расходов', ha='center', va='center', color='white')
+            self.ax1.set_title("Расходы по категориям", color='white')
+
+        if len(dates) >= 2:
+            x = np.array([datetime.strptime(d, "%Y-%m-%d").timestamp() for d in dates])
+            y = np.array(amounts)
+
+            m, b = np.polyfit(x, y, 1)
+            trend_line = m * x + b
+            
+            self.ax2.plot(x, y, 'o', color='#1f77b4', label='Фактические')
+            self.ax2.plot(x, trend_line, '-', color='red', label='Прогноз (тренд)')
+
+            self.ax2.xaxis.set_major_formatter(plt.matplotlib.dates.DateFormatter('%Y-%m-%d'))
+            self.fig.autofmt_xdate()
+            self.ax2.legend()
+            self.ax2.set_title("Прогноз тренда расходов", color='white')
+        else:
+            self.ax2.text(0.5, 0.5, 'Недостаточно данных для прогноза', ha='center', va='center', color='white')
+            self.ax2.set_title("Прогноз тренда", color='white')
+
+        self.ax2.tick_params(colors='white')
+        self.ax2.yaxis.label.set_color('white')
+        self.ax2.xaxis.label.set_color('white')
+        self.ax2.spines['bottom'].set_color('white')
+        self.ax2.spines['left'].set_color('white')
+
+        self.canvas.draw()
 
     def on_type_change(self, choice):
         self.update_categories()
@@ -107,9 +176,7 @@ class MainWindow(ctk.CTk):
         op_type = "expense" if self.option_type.get() == "Расход" else "income"
         cats = self.repo.get_categories(self.user_id, op_type)
         self.categories_dict = {cat['name']: cat['id'] for cat in cats}
-        cat_names = list(self.categories_dict.keys())
-        if not cat_names:
-            cat_names = ["Нет категорий"]
+        cat_names = list(self.categories_dict.keys()) or ["Нет категорий"]
         self.option_category.configure(values=cat_names)
         self.option_category.set(cat_names[0])
 
@@ -120,8 +187,7 @@ class MainWindow(ctk.CTk):
 
         try:
             amount = float(amount_str)
-            if amount <= 0:
-                raise ValueError
+            if amount <= 0: raise ValueError
         except ValueError:
             messagebox.showerror("Ошибка ввода", "Введите корректную положительную сумму")
             return
@@ -140,61 +206,14 @@ class MainWindow(ctk.CTk):
 
         try:
             if self.editing_tx_id:
-                # РЕЖИМ РЕДАКТИРОВАНИЯ
                 self.repo.update_transaction(self.editing_tx_id, amount_minor, currency, date_str, comment)
-                messagebox.showinfo("Успех", "Операция обновлена")
                 self.reset_form()
             else:
-                # РЕЖИМ ДОБАВЛЕНИЯ
                 self.repo.add_transaction(self.user_id, category_id, op_type, amount_minor, currency, date_str, comment)
             
             self.load_data()
         except Exception as e:
             messagebox.showerror("Ошибка БД", str(e))
-
-    def prepare_edit(self):
-        selected_item = self.tree.selection()
-        if not selected_item:
-            messagebox.showwarning("Внимание", "Выберите операцию для редактирования")
-            return
-
-        item = self.tree.item(selected_item)
-        values = item['values']
-        
-        self.editing_tx_id = values[0] # ID
-        
-        # Заполняем форму
-        self.entry_amount.delete(0, 'end')
-        self.entry_amount.insert(0, str(values[4]))
-        
-        self.entry_date.delete(0, 'end')
-        self.entry_date.insert(0, str(values[1]))
-        
-        self.option_type.set(values[2])
-        self.on_type_change(values[2]) # Обновляем категории
-        self.option_category.set(values[3])
-        self.option_currency.set(values[5])
-        
-        self.entry_comment.delete(0, 'end')
-        if values[6]:
-            self.entry_comment.insert(0, str(values[6]))
-
-        # Меняем интерфейс под редактирование
-        self.lbl_form_title.configure(text="Редактирование")
-        self.btn_save.configure(text="Сохранить изменения")
-        self.btn_cancel.pack(pady=5, padx=10, fill="x")
-
-    def reset_form(self):
-        self.editing_tx_id = None
-        self.lbl_form_title.configure(text="Новая операция")
-        self.btn_save.configure(text="Добавить")
-        self.btn_cancel.pack_forget()
-        
-        self.entry_amount.delete(0, 'end')
-        self.entry_date.delete(0, 'end')
-        self.entry_comment.delete(0, 'end')
-        self.option_type.set("Расход")
-        self.on_type_change("Расход")
 
     def load_data(self):
         for row in self.tree.get_children():
@@ -207,28 +226,52 @@ class MainWindow(ctk.CTk):
             cat_name = "Неизвестно"
             with self.repo._get_connection() as conn:
                 cat = conn.execute("SELECT name FROM categories WHERE id = ?", (tx['category_id'],)).fetchone()
-                if cat:
-                    cat_name = cat['name']
+                if cat: cat_name = cat['name']
                     
-            self.tree.insert("", "end", values=(
-                tx['id'], tx['occurred_on'], op_type_ru, cat_name, amount_rub, tx['currency'], tx.get('comment', '')
-            ))
+            self.tree.insert("", "end", values=(tx['id'], tx['occurred_on'], op_type_ru, cat_name, amount_rub, tx['currency'], tx.get('comment', '')))
+
+        self.update_charts()
+
+    def prepare_edit(self):
+        selected_item = self.tree.selection()
+        if not selected_item:
+            messagebox.showwarning("Внимание", "Выберите операцию")
+            return
+
+        values = self.tree.item(selected_item)['values']
+        self.editing_tx_id = values[0]
+        
+        self.entry_amount.delete(0, 'end'); self.entry_amount.insert(0, str(values[4]))
+        self.entry_date.delete(0, 'end'); self.entry_date.insert(0, str(values[1]))
+        self.option_type.set(values[2]); self.on_type_change(values[2])
+        self.option_category.set(values[3]); self.option_currency.set(values[5])
+        self.entry_comment.delete(0, 'end')
+        if values[6]: self.entry_comment.insert(0, str(values[6]))
+
+        self.lbl_form_title.configure(text="Редактирование")
+        self.btn_save.configure(text="Сохранить изменения")
+        self.btn_cancel.pack(pady=5, padx=10, fill="x")
+
+    def reset_form(self):
+        self.editing_tx_id = None
+        self.lbl_form_title.configure(text="Новая операция")
+        self.btn_save.configure(text="Добавить")
+        self.btn_cancel.pack_forget()
+        
+        self.entry_amount.delete(0, 'end'); self.entry_date.delete(0, 'end'); self.entry_comment.delete(0, 'end')
+        self.option_type.set("Расход"); self.on_type_change("Расход")
 
     def delete_transaction(self):
         selected_item = self.tree.selection()
-        if not selected_item:
-            messagebox.showwarning("Внимание", "Выберите операцию для удаления")
-            return
+        if not selected_item: return
 
-        if messagebox.askyesno("Подтверждение", "Вы уверены, что хотите удалить эту операцию?"):
-            item = self.tree.item(selected_item)
-            tx_id = item['values'][0]
+        if messagebox.askyesno("Подтверждение", "Удалить эту операцию?"):
+            tx_id = self.tree.item(selected_item)['values'][0]
             try:
                 with self.repo._get_connection() as conn:
                     conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
                 self.load_data()
                 self.reset_form()
-                messagebox.showinfo("Успех", "Операция удалена")
             except Exception as e:
                 messagebox.showerror("Ошибка", f"Не удалось удалить: {e}")
 
