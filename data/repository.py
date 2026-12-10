@@ -4,6 +4,21 @@ from typing import Optional
 from datetime import datetime
 
 class FinanceRepository:
+
+    def get_transactions_filtered(self, user_id: int, start_date: str = None, end_date: str = None) -> list:
+        query = "SELECT * FROM transactions WHERE user_id = ?"
+        params = [user_id]
+        if start_date:
+            query += " AND occurred_on >= ?"
+            params.append(start_date)
+        if end_date:
+            query += " AND occurred_on <= ?"
+            params.append(end_date)
+        query += " ORDER BY occurred_on DESC"
+        
+        with self._get_connection() as conn:
+            return [dict(row) for row in conn.execute(query, params).fetchall()]
+    
     def __init__(self, db_path: str = "finforecast.db"):
         self.db_path = db_path
         self._init_db()
@@ -11,7 +26,6 @@ class FinanceRepository:
     def _get_connection(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
-        # Обязательно включаем внешние ключи при каждом подключении
         conn.execute("PRAGMA foreign_keys = ON")
         return conn
 
@@ -23,8 +37,6 @@ class FinanceRepository:
             schema = f.read()
         with self._get_connection() as conn:
             conn.executescript(schema)
-            
-            # Добавляем тестового юзера и категории, если их нет
             conn.execute("INSERT OR IGNORE INTO users (id, username) VALUES (1, 'testuser')")
             conn.execute("INSERT OR IGNORE INTO categories (user_id, name, operation_type) VALUES (1, 'Продукты', 'expense')")
             conn.execute("INSERT OR IGNORE INTO categories (user_id, name, operation_type) VALUES (1, 'Транспорт', 'expense')")
@@ -40,7 +52,6 @@ class FinanceRepository:
 
     def add_transaction(self, user_id: int, category_id: int, operation_type: str, 
                         amount_minor: int, currency: str, occurred_on: str, comment: str = None) -> int:
-        # Проверка правила, которое не может проверить SQLite
         with self._get_connection() as conn:
             cat = conn.execute("SELECT user_id, operation_type FROM categories WHERE id = ?", (category_id,)).fetchone()
             if not cat:
@@ -82,7 +93,6 @@ class FinanceRepository:
             return [dict(row) for row in conn.execute(query, params).fetchall()]
 
     def get_monthly_summary(self, user_id: int, month: str) -> dict:
-        # Агрегация: сумма за месяц по типам операций
         with self._get_connection() as conn:
             rows = conn.execute(
                 """SELECT operation_type, SUM(amount_minor) as total 
