@@ -1,3 +1,10 @@
+import asyncio
+from collections import defaultdict
+
+import numpy as np
+
+from core.analytics import linear_regression
+from core.currency import get_rates
 import customtkinter as ctk
 from tkinter import messagebox, ttk
 from datetime import datetime, timedelta
@@ -19,19 +26,30 @@ from data.repository import FinanceRepository
 class AmidIntegration:
     @staticmethod
     def fetch_exchange_rates():
-        time.sleep(1.5)
-        return {"USD": 92.5, "EUR": 100.2, "fetched_at": datetime.now()}
+        result = asyncio.run(get_rates())
+        return {
+            "USD": float(result.rates["USD"]),
+            "EUR": float(result.rates["EUR"]),
+            "fetched_at": datetime.combine(result.rate_date, datetime.min.time()),
+            "stale": result.stale,
+            "source": result.source,
+        }
 
     @staticmethod
     def predict_expenses(amounts, dates):
-        if len(amounts) < 2:
+        if len(amounts) < 2 or len(amounts) != len(dates):
             return None
-        dt_objs = [datetime.strptime(d, "%Y-%m-%d") for d in dates]
-        x = np.array(mdates.date2num(dt_objs))
-        y = np.array(amounts)
-        m, b = np.polyfit(x, y, 1)
-        return m * x + b
-
+        days = [datetime.strptime(d, "%Y-%m-%d").date() for d in dates]
+        first = min(days)
+        totals = defaultdict(float)
+        for day, amount in zip(days, amounts):
+            totals[(day - first).days] += float(amount)
+        span = max(totals) + 1
+        if span < 2:
+            return None
+        daily = [totals.get(i, 0.0) for i in range(span)]
+        slope, intercept = linear_regression(daily)
+        return np.array([max(0.0, slope * (day - first).days + intercept) for day in days])
 class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
