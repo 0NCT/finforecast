@@ -179,7 +179,7 @@ class MainWindow(ctk.CTk):
         if expenses_by_cat:
             labels = list(expenses_by_cat.keys())
             sizes = list(expenses_by_cat.values())
-            self.ax1.pie(sizes, labels=labels, autopct='%1.1f%%', textcolor='white')
+            self.ax1.pie(sizes, labels=labels, autopct='%1.1f%%', textprops={'color': 'white'})
             self.ax1.set_title("Расходы по категориям", color='white')
         else:
             self.ax1.text(0.5, 0.5, 'Нет расходов', ha='center', va='center', color='white')
