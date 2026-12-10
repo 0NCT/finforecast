@@ -6,6 +6,7 @@ import os
 import time
 import threading
 import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 import numpy as np
 
@@ -25,7 +26,8 @@ class AmidIntegration:
     def predict_expenses(amounts, dates):
         if len(amounts) < 2:
             return None
-        x = np.array([datetime.strptime(d, "%Y-%m-%d").timestamp() for d in dates])
+        dt_objs = [datetime.strptime(d, "%Y-%m-%d") for d in dates]
+        x = np.array(mdates.date2num(dt_objs))
         y = np.array(amounts)
         m, b = np.polyfit(x, y, 1)
         return m * x + b
@@ -191,13 +193,14 @@ class MainWindow(ctk.CTk):
             
             trend = AmidIntegration.predict_expenses(amounts, dates)
             
-            x = [datetime.strptime(d, "%Y-%m-%d").timestamp() for d in dates]
-            self.ax2.plot(x, amounts, 'o', color='#1f77b4', label='Фактические')
+            dt_objs = [datetime.strptime(d, "%Y-%m-%d") for d in dates]
+            
+            self.ax2.plot(dt_objs, amounts, 'o', color='#1f77b4', label='Фактические')
             
             if trend is not None:
-                self.ax2.plot(x, trend, '-', color='red', label='Прогноз (Амид)')
+                self.ax2.plot(dt_objs, trend, '-', color='red', label='Прогноз (Амид)')
                 
-            self.ax2.xaxis.set_major_formatter(plt.matplotlib.dates.DateFormatter('%Y-%m-%d'))
+            self.ax2.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m-%d'))
             self.fig.autofmt_xdate()
             self.ax2.legend()
             self.ax2.set_title("Прогноз тренда расходов", color='white')
