@@ -162,6 +162,7 @@ class MainWindow(ctk.CTk):
             try:
                 rates = AmidIntegration.fetch_exchange_rates()
                 self.current_rates = rates
+                self.after(0, self.load_data)
                 
                 if datetime.now() - rates['fetched_at'] > timedelta(days=1):
                     self.lbl_rates_status.configure(text="Внимание: Курс устарел!", text_color="orange")
@@ -171,6 +172,15 @@ class MainWindow(ctk.CTk):
                 self.lbl_rates_status.configure(text="Ошибка сети: курсы не загружены", text_color="red")
         
         threading.Thread(target=fetch, daemon=True).start()
+
+    def _to_rub(self, amount_minor, currency):
+        amount = amount_minor / 100
+        if currency == "RUB":
+            return amount
+        rates = self.current_rates
+        if not rates or currency not in rates:
+            return None
+        return amount * rates[currency]
 
     def update_charts(self, transactions):
         self.ax1.clear()
@@ -189,21 +199,29 @@ class MainWindow(ctk.CTk):
         expenses_by_cat = {}
         dates = []
         amounts = []
-        
+        skipped = 0
+
         for tx in transactions:
             if tx['operation_type'] == 'expense':
+                amount_rub = self._to_rub(tx['amount_minor'], tx['currency'])
+                if amount_rub is None:
+                    skipped += 1
+                    continue
                 with self.repo._get_connection() as conn:
                     cat = conn.execute("SELECT name FROM categories WHERE id = ?", (tx['category_id'],)).fetchone()
                     cat_name = cat['name'] if cat else "Другое"
-                expenses_by_cat[cat_name] = expenses_by_cat.get(cat_name, 0) + (tx['amount_minor'] / 100)
+                expenses_by_cat[cat_name] = expenses_by_cat.get(cat_name, 0) + amount_rub
                 dates.append(tx['occurred_on'])
-                amounts.append(tx['amount_minor'] / 100)
+                amounts.append(amount_rub)
 
         if expenses_by_cat:
             labels = list(expenses_by_cat.keys())
             sizes = list(expenses_by_cat.values())
             self.ax1.pie(sizes, labels=labels, autopct='%1.1f%%', textprops={'color': 'white'})
-            self.ax1.set_title("Расходы по категориям", color='white')
+            title = "Расходы по категориям (₽)"
+            if skipped:
+                title += f" — без {skipped} валютных операций (нет курса)"
+            self.ax1.set_title(title, color='white')
         else:
             self.ax1.text(0.5, 0.5, 'Нет расходов', ha='center', va='center', color='white')
             self.ax1.set_title("Расходы по категориям", color='white')
