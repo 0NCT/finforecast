@@ -1,6 +1,6 @@
 aiohttp
 customtkinter
 matplotlib
-pytest
 numpy
+pytest
 scipy
