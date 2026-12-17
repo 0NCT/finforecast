@@ -22,6 +22,7 @@ plt.rcParams['axes.unicode_minus'] = False
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from data.repository import FinanceRepository
+from ui.risk_window import RiskFrame
 
 class AmidIntegration:
     @staticmethod
@@ -76,6 +77,8 @@ class MainWindow(ctk.CTk):
         
         self.tab_history = self.tabview.add("История операций")
         self.tab_charts = self.tabview.add("Статистика и Прогноз")
+        self.tab_risk = self.tabview.add("Анализ рисков")
+        RiskFrame(self.tab_risk).pack(fill="both", expand=True)
 
         self.setup_history_tab()
         self.setup_charts_tab()
